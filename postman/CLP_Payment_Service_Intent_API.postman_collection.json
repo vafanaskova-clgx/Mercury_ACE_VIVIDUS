@@ -1,0 +1,226 @@
+{
+  "info": {
+    "name": "CLP Payment Service — Intent API",
+    "description": "Postman collection for CLP Payment Service covering the Payment Intents API, Setup Intents, and Customers endpoints. Based on the Stripe ACH migration guide (Charges API → Payment Intents API).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://your-clp-payment-service-host",
+      "type": "string",
+      "description": "Base URL of the CLP Payment Service instance."
+    },
+    {
+      "key": "customerToken",
+      "value": "cus_URISPflraq1yMA",
+      "type": "string",
+      "description": "Stripe customer token (cus_XXXXX)."
+    },
+    {
+      "key": "customerId",
+      "value": "46591759-c5d2-47df-a6f9-d407c52bbd1c",
+      "type": "string",
+      "description": "Internal CLP customer UUID."
+    },
+    {
+      "key": "bankAccountToken",
+      "value": "ba_1TS3skDYSI8eOjx9GpwNRwZe",
+      "type": "string",
+      "description": "Stripe bank account token (ba_XXXXX) or Payment Method token (pm_XXXXX)."
+    },
+    {
+      "key": "paymentIntentId",
+      "value": "4b55f951-129e-44c2-b465-7a141e203f00",
+      "type": "string",
+      "description": "Internal CLP Payment Intent UUID returned from POST /paymentIntent."
+    },
+    {
+      "key": "idempotencyKey",
+      "value": "7bdd8100-cd4d-4d0e-a2a3-971ebf5cf23f",
+      "type": "string",
+      "description": "Unique idempotency key (UUID) to prevent duplicate charges."
+    },
+    {
+      "key": "destinationAccountId",
+      "value": "e42aa774-ceb0-4e41-a341-2c7f610ad425",
+      "type": "string",
+      "description": "UUID of the destination account for transfer payments."
+    }
+  ],
+  "item": [
+    {
+      "name": "Charges API (Legacy)",
+      "description": "Legacy Stripe Charges API endpoints — to be migrated to Payment Intents.",
+      "item": [
+        {
+          "name": "Process ACH Payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/charges",
+              "host": ["{{baseUrl}}"],
+              "path": ["charges"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerToken\": \"{{customerToken}}\",\n  \"chargeToken\": \"{{bankAccountToken}}\",\n  \"amount\": 200.00,\n  \"idempotencyKey\": \"{{idempotencyKey}}\",\n  \"metadata\": {\n    \"orderId\": 1234,\n    \"someField\": \"value\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "⚠️ DEPRECATED — Stripe Charges API ACH payment. Migrate to POST /paymentIntent."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payment Intents",
+      "description": "CLP Payment Service Payment Intents API endpoints for ACH payments.",
+      "item": [
+        {
+          "name": "Create Payment Intent (ACH)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/paymentIntent",
+              "host": ["{{baseUrl}}"],
+              "path": ["paymentIntent"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotencyKey\": \"{{idempotencyKey}}\",\n  \"amount\": 100.00,\n  \"customer\": \"{{customerToken}}\",\n  \"paymentMethodType\": \"us_bank_account\",\n  \"paymentMethod\": \"{{bankAccountToken}}\",\n  \"confirm\": true,\n  \"statementDescriptor\": \"description\",\n  \"mandateAcceptanceType\": \"online\",\n  \"onlineMandate\": {\n    \"acceptedAt\": 1777500201,\n    \"ipAddress\": \"203.0.113.1\",\n    \"userAgent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36\"\n  },\n  \"financialConnectionsPermissions\": [\n    \"PAYMENT_METHOD\",\n    \"BALANCES\"\n  ],\n  \"metadata\": {\n    \"orderId\": 1234,\n    \"someField\": \"value\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Create a Payment Intent to process an ACH bank account payment.\n\n**Required fields:**\n- `idempotencyKey` — unique UUID per transaction to prevent duplicates\n- `amount` — dollars and cents\n- `customer` — Stripe customer token (cus_XXXXX)\n- `paymentMethodType` — must be `us_bank_account` for ACH\n- `paymentMethod` — bank account token (`ba_XXXXX`) or payment method (`pm_XXXXX`)\n- `confirm` — set `true` to process immediately without a separate confirm call\n- `statementDescriptor` — text shown on customer's bank statement\n- `mandateAcceptanceType` — `online` or `offline`\n  - `offline`: permission obtained outside the system (e.g. signed contract)\n  - `online`: provide `onlineMandate` details\n- `onlineMandate` — required when `mandateAcceptanceType` is `online`\n  - `acceptedAt`: Unix timestamp of when the customer permitted the charge\n  - `ipAddress`: customer's IP at time of acceptance\n  - `userAgent`: customer's browser user-agent string\n- `financialConnectionsPermissions` — `PAYMENT_METHOD` required; `BALANCES` for pre-charge balance check\n\n**Response:** Returns `id` (internal CLP UUID), `status: processing`, `clientSecret`, and `metadata`."
+          },
+          "response": [
+            {
+              "name": "201 Created — Payment Intent Processing",
+              "status": "Created",
+              "code": 201,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"id\": \"4b55f951-129e-44c2-b465-7a141e203f00\",\n  \"amount\": 100.00,\n  \"clientSecret\": \"pi_3TWhAmDYSI8eOjx93jVn08dC_secret_GR8z0EobpsvakabcgFT64TrV8\",\n  \"status\": \"processing\",\n  \"metadata\": {\n    \"clientId\": \"clp-payment-service\",\n    \"clpReferenceId\": \"4b55f951-129e-44c2-b465-7a141e203f00\",\n    \"orderId\": 1234,\n    \"someField\": \"value\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create Payment Intent (ACH with Transfer)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/paymentIntent",
+              "host": ["{{baseUrl}}"],
+              "path": ["paymentIntent"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer\": \"{{customerToken}}\",\n  \"amount\": 100.00,\n  \"idempotencyKey\": \"{{idempotencyKey}}\",\n  \"metadata\": {\n    \"orderId\": 1234,\n    \"someField\": \"value\"\n  },\n  \"transferData\": {\n    \"destinationAccountId\": \"{{destinationAccountId}}\",\n    \"amount\": 100.00\n  },\n  \"paymentMethod\": \"{{bankAccountToken}}\",\n  \"paymentMethodType\": \"us_bank_account\",\n  \"confirm\": true,\n  \"mandateAcceptanceType\": \"online\",\n  \"onlineMandate\": {\n    \"acceptedAt\": 1777500201,\n    \"ipAddress\": \"203.0.113.1\",\n    \"userAgent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36\"\n  },\n  \"financialConnectionsPermissions\": [\n    \"PAYMENT_METHOD\",\n    \"BALANCES\"\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Create a Payment Intent with fund transfer to a destination account.\n\nIncludes all standard ACH fields plus `transferData`:\n- `destinationAccountId` — UUID of the destination account\n- `amount` — amount in dollars to transfer\n\n⚠️ **Payout note**: Funds transferred via Payment Intents land in the `CARD` source type (not `BANK_ACCOUNT`). When creating a Payout, use `sourceType: CARD` or omit `sourceType` to let Stripe draw from any available source."
+          }
+        },
+        {
+          "name": "Get Payment Intent",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/paymentIntent/{{paymentIntentId}}?expandableProperties=charges.data.balance_transaction",
+              "host": ["{{baseUrl}}"],
+              "path": ["paymentIntent", "{{paymentIntentId}}"],
+              "query": [
+                {
+                  "key": "expandableProperties",
+                  "value": "charges.data.balance_transaction",
+                  "description": "Expand charge and balance transaction details. Remove to get a lightweight response."
+                }
+              ]
+            },
+            "description": "Retrieve a Payment Intent by its internal CLP UUID.\n\nUse `expandableProperties=charges.data.balance_transaction` to include `chargeTokens` and `balanceTransactions` in the response (useful for reconciliation and settlement timing).\n\n**Payment Intent statuses:**\n- `processing` — initial state after creation\n- `succeeded` — payment completed\n- `payment_failed` — payment failed\n- `canceled` — payment canceled\n- `requires_action` — additional customer action required"
+          },
+          "response": [
+            {
+              "name": "200 OK — Payment Intent Succeeded (expanded)",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"id\": \"c13c2e3f-b5af-446c-b8ea-912b0b8aaf7b\",\n  \"amount\": 200.00,\n  \"clientSecret\": \"pi_3TX3F3I7SAjP5dob052EAFwD_secret_yHaIgdZz61IY67rUwEw9DwNXd\",\n  \"status\": \"succeeded\",\n  \"chargeTokens\": [\n    \"py_3TX3F3I7SAjP5dob0iyVz1YG\"\n  ],\n  \"balanceTransactions\": [\n    {\n      \"availableOn\": 1778780427,\n      \"status\": \"available\"\n    }\n  ],\n  \"metadata\": {\n    \"clientId\": \"clp-payment-service\",\n    \"clpReferenceId\": \"c13c2e3f-b5af-446c-b8ea-912b0b8aaf7b\",\n    \"orderId\": \"1234\",\n    \"someField\": \"value\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Setup Intents",
+      "description": "CLP Payment Service Setup Intents API — used to tokenize a bank account as a Payment Method (pm_XXXXX) for future off-session charges via the Stripe JS Financial Connections flow.",
+      "item": [
+        {
+          "name": "Create Setup Intent",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/setupIntent",
+              "host": ["{{baseUrl}}"],
+              "path": ["setupIntent"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idempotencyKey\": \"69f7980e-d0a4-452d-8238-7ebc8d38e191\",\n  \"paymentMethodType\": \"us_bank_account\",\n  \"customer\": \"{{customerToken}}\",\n  \"futureUsage\": \"off_session\",\n  \"confirm\": false\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Create a Setup Intent to obtain a `clientSecret` for the Stripe JS Financial Connections or Payment Element flow.\n\nThe `clientSecret` is passed to the frontend Stripe JS library to guide the customer through bank account verification. On success, a `pm_XXXXX` Payment Method token is attached to the customer and returned via the `setup_intent.succeeded` webhook event (`data.paymentMethod`).\n\n**After success:** Use the `pm_XXXXX` as the `paymentMethod` field in subsequent POST /paymentIntent calls.\n\n**Webhook events to monitor:**\n- `setup_intent.created`\n- `setup_intent.requires_action`\n- `setup_intent.succeeded`\n- `setup_intent.setup_failed`\n- `setup_intent.canceled`"
+          },
+          "response": [
+            {
+              "name": "201 Created — Setup Intent",
+              "status": "Created",
+              "code": 201,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"id\": \"969bc475-f335-4fd6-8abc-3b9ac1ece57d\",\n  \"clientSecret\": \"seti_1TWkSQDYSI8eOjx9IUvvhmnW_secret_UVm0sXBQmZ33kWdHqGpWH7SkZ789bG2\",\n  \"status\": \"requires_payment_method\",\n  \"metadata\": {\n    \"clientId\": \"clp-payment-service\",\n    \"clpReferenceId\": \"969bc475-f335-4fd6-8abc-3b9ac1ece57d\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Customers",
+      "description": "CLP Payment Service Customer endpoints.",
+      "item": [
+        {
+          "name": "Get Customer",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/customers/{{customerId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["customers", "{{customerId}}"]
+            },
+            "description": "Retrieve customer details by internal CLP customer UUID.\n\nReturns customer profile, address, attached cards, and bank accounts (including verification status, last 4 digits, routing number, and default flag)."
+          },
+          "response": [
+            {
+              "name": "200 OK — Customer Details",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"customerId\": \"46591759-c5d2-47df-a6f9-d407c52bbd1c\",\n  \"customerToken\": \"cus_UW5uZmXdhfkEkm\",\n  \"customerEmail\": \"halee-test-payment-0055@cotality-test.com\",\n  \"createdDate\": \"2026-05-14T11:10:52.713\",\n  \"address\": {\n    \"city\": \"Oklahoma City\",\n    \"state\": \"OK\",\n    \"country\": \"US\",\n    \"line1\": \"123 test rd\",\n    \"line2\": \"\",\n    \"postalCode\": \"73003\"\n  },\n  \"name\": \"test name\",\n  \"description\": \"123456789 - test company\",\n  \"cards\": [],\n  \"defaultCard\": null,\n  \"bankAccounts\": [\n    {\n      \"providerReferenceId\": \"ba_1TX3ieI7SAjP5dobOy8z8sOW\",\n      \"last4\": \"6789\",\n      \"status\": \"verified\",\n      \"routingNumber\": \"110000000\",\n      \"accountHolderName\": \"test name\",\n      \"isDefaultBankAccount\": true\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
